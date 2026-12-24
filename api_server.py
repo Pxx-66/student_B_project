@@ -3,52 +3,73 @@ from pydantic import BaseModel
 from pathlib import Path
 import pandas as pd
 
-app = FastAPI(title="NeuralCD 认知诊断 API (CSV演示版)")
+app = FastAPI(title="NeuralCD 认知诊断 API (多数据集版)")
 
-# 自动定位同目录下的 csv 文件
 BASE_DIR = Path(__file__).resolve().parent
-CSV_PATH = BASE_DIR / "mastery_neuralcd.csv"
 
-if not CSV_PATH.exists():
-    raise FileNotFoundError(f"找不到文件：{CSV_PATH}")
+# 配置 3 个数据集的文件名（把同学A给你的CSV改成这些名字）
+DATASET_FILES = {
+    "ASSIST2009": BASE_DIR / "mastery_assist2009.csv",
+    "ASSIST2015": BASE_DIR / "mastery_assist2015.csv",
+    "XES3G5M": BASE_DIR / "mastery_xes3g5m.csv",
+}
 
-df = pd.read_csv(CSV_PATH, encoding="utf-8-sig")
-df.set_index("student_id", inplace=True)
+# 启动时读取所有存在的数据集
+DATAFRAMES = {}
+for name, path in DATASET_FILES.items():
+    if path.exists():
+        df = pd.read_csv(path, encoding="utf-8-sig")
+        df.set_index("student_id", inplace=True)
+        DATAFRAMES[name] = df
 
-class StudentReq(BaseModel):
+if not DATAFRAMES:
+    raise FileNotFoundError("未找到任何 mastery_*.csv 文件，请检查目录。")
+
+class Req(BaseModel):
+    dataset: str
     student_id: str
 
 @app.get("/info")
-def info():
-    students = df.index.tolist()
-    skill_names = df.columns.tolist()
+def info(dataset: str = None):
+    # 如果指定了数据集，返回该数据集的详情；否则返回可用数据集列表和默认数据集详情
+    available = list(DATAFRAMES.keys())
+    ds = dataset if dataset in DATAFRAMES else available[0]
+    df = DATAFRAMES[ds]
     return {
-        "students": students,
-        "n_students": len(students),
-        "skill_names": skill_names,
-        "n_skills": len(skill_names),
-        "n_items": len(skill_names)  # 补齐 n_items，防止网页报 KeyError
-    }
-
-@app.post("/mastery")
-def mastery(req: StudentReq):
-    if req.student_id not in df.index:
-        return {"error": f"未找到学生 {req.student_id}"}
-    row = df.loc[req.student_id]
-    return {
-        "student_id": req.student_id,
+        "available_datasets": available,
+        "current_dataset": ds,
+        "students": df.index.tolist(),
+        "n_students": len(df),
         "skill_names": df.columns.tolist(),
-        "mastery": [round(float(x), 4) for x in row.tolist()]
+        "n_skills": len(df.columns),
+        "n_items": len(df.columns),
     }
 
 @app.post("/predict")
-def predict(req: StudentReq):
+def predict(req: Req):
+    if req.dataset not in DATAFRAMES:
+        return {"error": f"未知数据集 {req.dataset}"}
+    df = DATAFRAMES[req.dataset]
+    if req.student_id not in df.index:
+        return {"error": f"未找到学生 {req.student_id}"}
+    prob = float(df.loc[req.student_id].mean())
+    return {
+        "dataset": req.dataset,
+        "student_id": req.student_id,
+        "correct_probability": round(prob, 4),
+    }
+
+@app.post("/mastery")
+def mastery(req: Req):
+    if req.dataset not in DATAFRAMES:
+        return {"error": f"未知数据集 {req.dataset}"}
+    df = DATAFRAMES[req.dataset]
     if req.student_id not in df.index:
         return {"error": f"未找到学生 {req.student_id}"}
     row = df.loc[req.student_id]
-    # 演示版用该学生的平均掌握度作为预测答对概率
-    prob = float(row.mean())
     return {
+        "dataset": req.dataset,
         "student_id": req.student_id,
-        "correct_probability": round(prob, 4)
+        "skill_names": df.columns.tolist(),
+        "mastery": [round(float(x), 4) for x in row.tolist()],
     }
