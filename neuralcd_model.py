@@ -50,10 +50,6 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
-# --------------------------------------------------------------------------- #
-# 模型
-# --------------------------------------------------------------------------- #
-
 class NeuralCD(nn.Module):
     """
     神经认知诊断模型。
@@ -101,10 +97,7 @@ class NeuralCD(nn.Module):
     def reset_parameters(self):
         nn.init.normal_(self.theta.weight, mean=0.0, std=0.1)
         nn.init.normal_(self.h.weight, mean=0.0, std=0.1)
-        # softplus(0.5) ≈ 0.97，区分度从 1 附近起步
         nn.init.normal_(self.d_raw.weight, mean=0.5, std=0.1)
-
-    # ---------------------------------------------------------------- 前向
 
     def forward(self, student_ids: torch.Tensor, item_ids: torch.Tensor) -> torch.Tensor:
         """返回答对概率，形状 (B,)。"""
@@ -115,8 +108,6 @@ class NeuralCD(nn.Module):
 
         x = q * (h - theta) * d                               # (B, K)
         return torch.sigmoid(self.mlp(x)).squeeze(-1)
-
-    # ---------------------------------------------------------------- 掌握度
 
     @torch.no_grad()
     def mastery(self, student_ids: Optional[torch.Tensor] = None) -> np.ndarray:
@@ -165,10 +156,6 @@ class NeuralCD(nn.Module):
                 "discrimination": skill_disc.astype(np.float32)}
 
 
-# --------------------------------------------------------------------------- #
-# 指标
-# --------------------------------------------------------------------------- #
-
 def _auc(labels: np.ndarray, scores: np.ndarray) -> float:
     """AUC（不依赖 sklearn；全 0/全 1 时返回 0.5）。"""
     labels = labels.astype(np.int32)
@@ -196,9 +183,6 @@ def _auc(labels: np.ndarray, scores: np.ndarray) -> float:
                  / (n_pos * n_neg))
 
 
-# --------------------------------------------------------------------------- #
-# 训练
-# --------------------------------------------------------------------------- #
 
 @dataclass
 class TrainHistory:
@@ -293,10 +277,6 @@ def train_neuralcd(
     return history
 
 
-# --------------------------------------------------------------------------- #
-# 推断
-# --------------------------------------------------------------------------- #
-
 @torch.no_grad()
 def _frozen_item_parts(model: NeuralCD):
     """推断阶段预取与题目相关的常量：h、d、Q、MLP 参数。"""
@@ -380,9 +360,6 @@ def infer_test_theta(
         return theta.detach().cpu().numpy().astype(np.float32)
 
 
-# --------------------------------------------------------------------------- #
-# 预测与评估
-# --------------------------------------------------------------------------- #
 
 def mastery_from_theta(theta: np.ndarray) -> np.ndarray:
     """能力 theta -> 掌握概率 sigmoid(theta)。"""

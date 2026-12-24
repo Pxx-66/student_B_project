@@ -37,11 +37,6 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-
-# --------------------------------------------------------------------------- #
-# 数据结构
-# --------------------------------------------------------------------------- #
-
 @dataclass
 class DatasetBundle:
     """一个数据集的全部训练所需信息。"""
@@ -72,10 +67,6 @@ class DatasetBundle:
             f"Q矩阵稀疏度 {1 - density:.3f}"
         )
 
-
-# --------------------------------------------------------------------------- #
-# 原始文件读取
-# --------------------------------------------------------------------------- #
 
 def read_three_line_csv(path: Path) -> List[Tuple[List[int], List[int]]]:
     """读 ASSISTments 三行格式，返回 [(skill_ids, responses), ...]。"""
@@ -164,10 +155,6 @@ def read_xes_raw_csv(path: Path) -> List[Tuple[List[int], List[int], List[int], 
     return out
 
 
-# --------------------------------------------------------------------------- #
-# 构建统一数据
-# --------------------------------------------------------------------------- #
-
 def _assist_bundle(name: str, dirpath: Path) -> DatasetBundle:
     """构建 ASSISTments 类数据集（一道题只考一个知识点，item 就是 skill）。"""
     train_seqs = read_three_line_csv(dirpath / "train.csv")
@@ -185,8 +172,6 @@ def _assist_bundle(name: str, dirpath: Path) -> DatasetBundle:
 
     # 知识点名称：优先用 skill_mapping，缺的用 ID 兜底
     #
-    # 注意：ASSISTments 2015 的 skill_mapping.txt 存的是「原始ID -> 紧凑编号」，
-    # 并不是名称表。这里先判断里面的值是不是几乎全是纯数字，若是则弃用，
     # 统一用 "Skill {id}" 命名，避免出现 "1:7" 这种看不懂的列名。
     usable_names = False
     if mapping:
@@ -254,7 +239,6 @@ def _xes_bundle(name: str, dirpath: Path) -> DatasetBundle:
                 k_ids.add(c)
                 item_concepts.setdefault(q, set()).add(c)
 
-    # 可选：如果目录里放了知识点名称表，就用真实名称
     mapping: Dict[int, str] = {}
     for cand in ("kc_mapping.txt", "skill_mapping.txt", "kc_names.txt"):
         p = dirpath / cand
@@ -366,10 +350,6 @@ def find_data_root(start: Optional[Path] = None, max_up: int = 4) -> Path:
     )
 
 
-# --------------------------------------------------------------------------- #
-# 批次迭代
-# --------------------------------------------------------------------------- #
-
 def make_batches(n: int, batch_size: int, shuffle: bool, rng: np.random.Generator):
     """生成索引批次。"""
     idx = np.arange(n)
@@ -378,10 +358,6 @@ def make_batches(n: int, batch_size: int, shuffle: bool, rng: np.random.Generato
     for start in range(0, n, batch_size):
         yield idx[start:start + batch_size]
 
-
-# --------------------------------------------------------------------------- #
-# 自检
-# --------------------------------------------------------------------------- #
 
 if __name__ == "__main__":
     try:

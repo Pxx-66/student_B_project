@@ -9,7 +9,7 @@ from fastapi.encoders import jsonable_encoder
 app = FastAPI(title="NeuralCD 实时推理 API")
 
 BASE_DIR = Path(__file__).resolve().parent
-DATASET_NAME = "assist2009"   # 如果你用的是 xes3g5m，改成 "xes3g5m"
+DATASET_NAME = "assist2009"  
 MODEL_PATH = BASE_DIR / "neuralcd_best.pth"
 
 # 加载数据集元信息（构建 Q 矩阵、获取 n_students/n_items/n_skills）
