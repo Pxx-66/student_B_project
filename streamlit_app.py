@@ -4,47 +4,49 @@ import requests
 API = "http://127.0.0.1:8000"
 
 st.set_page_config(page_title="NeuralCD 认知诊断系统", layout="wide")
-st.title("🎓 NeuralCD 学生认知诊断系统")
-st.caption("选择学生ID，查看模型预测的答对概率及知识点掌握概率。")
+st.title("🎓 NeuralCD 学生认知诊断系统（多数据集）")
 
 @st.cache_data
-def get_info():
-    return requests.get(f"{API}/info", timeout=5).json()
+def get_info(dataset=None):
+    url = f"{API}/info" + (f"?dataset={dataset}" if dataset else "")
+    return requests.get(url, timeout=5).json()
 
 try:
-    info = get_info()
+    first_info = get_info()
 except Exception as e:
-    st.error(f"无法连接API，请确认 api_server.py 已在终端中启动：{e}")
+    st.error(f"无法连接API：{e}")
     st.stop()
 
-students = info.get("students", [])
-n_skills = info.get("n_skills", 1)
-n_items = info.get("n_items", n_skills)
+available_datasets = first_info.get("available_datasets", ["ASSIST2009"])
 
 with st.sidebar:
-    st.header("⚙️ 输入参数")
-    student_id = st.selectbox("选择学生", students if students else ["S0"])
-    item_id = st.number_input("题目ID（演示用）", min_value=1, max_value=n_items, value=1, step=1)
+    st.header("⚙️ 参数设置")
+    ds = st.selectbox("选择数据集", available_datasets)
+    info = get_info(ds)
+    students = info.get("students", [])
+    n_skills = info.get("n_skills", 1)
+    
+    student_id = st.selectbox("选择学生", students[:200] if students else ["S0"])
+    item_id = st.number_input("题目ID（演示用）", min_value=1, max_value=n_skills, value=1, step=1)
     btn = st.button("🔍 开始诊断", type="primary")
 
 if btn:
     with st.spinner("模型推理中..."):
-        r1 = requests.post(f"{API}/predict", json={"student_id": student_id})
-        pred = r1.json()
-        r2 = requests.post(f"{API}/mastery", json={"student_id": student_id})
-        mas = r2.json()
+        payload = {"dataset": ds, "student_id": student_id}
+        pred = requests.post(f"{API}/predict", json=payload).json()
+        mas = requests.post(f"{API}/mastery", json=payload).json()
 
     if "error" in pred:
         st.error(pred["error"])
     else:
-        c1, c2 = st.columns(2)
-        c1.metric("预测答对概率", f"{pred['correct_probability']:.2%}")
-        c2.metric("当前学生ID", student_id)
+        c1, c2, c3 = st.columns(3)
+        c1.metric("当前数据集", ds)
+        c2.metric("预测答对概率", f"{pred['correct_probability']:.2%}")
+        c3.metric("学生ID", student_id)
 
         st.subheader("📊 知识点掌握概率（前30个）")
         skills = mas.get("skill_names", [])
         vals = mas.get("mastery", [])
-        n_show = min(len(skills), 30)
-        for k, v in zip(skills[:n_show], vals[:n_show]):
+        for k, v in zip(skills[:30], vals[:30]):
             st.write(k)
             st.progress(min(max(float(v), 0.0), 1.0), text=f"{float(v):.2%}")
